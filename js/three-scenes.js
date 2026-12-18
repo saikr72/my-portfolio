@@ -1,8 +1,9 @@
 /* ==========================================================================
    three-scenes.js — WebGL scenes (ES module).
-   Every visual is a pure function of a progress value handed in by the
-   scroll engine in main.js; nothing accumulates between frames.
+   The opening knot responds to time and pointer input. Scroll progress
+   controls the transition to the labeled stack and the chapter scenes.
    ========================================================================== */
+import { createKnot } from './knot.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -216,6 +217,7 @@ async function createHero() {
     return { g, mat, band, bandCol: col.clone().multiplyScalar(1.35), baseY: (MID - i) * PITCH, k: Math.abs(i - MID) };
   });
 
+  const poseKnot = createKnot(scene, slabs, W, H, DP, canvas);
   /* soft contact shadow under the stack */
   const shadowTex = (() => {
     const c = document.createElement('canvas');
@@ -289,8 +291,10 @@ async function createHero() {
       const s = slabs[i];
       const st = 0.05 + (MID - s.k) * 0.03;
       const e = easeInOut(range(p, st, st + 0.36));
-      const drop = 1 - easeOut(range(introV, (N - 1 - i) * 0.07, (N - 1 - i) * 0.07 + 0.5));
-      const y = s.baseY + (MID - i) * sp * e + drop * (5 + (N - i) * 0.35);
+      const y = s.baseY + (MID - i) * sp * e;
+      const assembled = look || SITE.reduced ? 1 : easeInOut(range(p, .245, .29));
+      s.g.visible = assembled > 0;
+      s.g.scale.setScalar(assembled);
       s.g.position.y = y;
       s.g.rotation.y = (i - MID) * 0.022 * e;
       const lift = look ? look.lift[i] : 0;
@@ -306,6 +310,8 @@ async function createHero() {
 
     // rig: ~35° turn across the explosion
     rig.rotation.y = look ? look.rot : lerp(-0.24, -0.24 + THREE.MathUtils.degToRad(35), easeInOut(range(p, 0.04, 0.52)));
+    poseKnot(p, introV, look);
+    shadow.visible = !!look || SITE.reduced || p > .25;
     return { ex, sp, topY, botY };
   }
 
@@ -318,7 +324,7 @@ async function createHero() {
     const hEx = hWhole + (N - 1) * sp;
     const dWhole = narrow ? fitDistance(hWhole, 0.74, 0.78, elev) : fitDistance(hWhole, 0.6, 0.5, elev);
     const dEx = narrow ? fitDistance(hEx, 0.86, 0.6, elev) : fitDistance(hEx, 0.76, 0.5, elev);
-    const dist = lerp(dWhole, dEx, ex);
+    const dist = lerp(Math.max(dWhole, fitDistance(3.6,.79,narrow ? .65 : .34,0)), dEx, ex);
     camera.position.set(0, Math.sin(elev) * dist, Math.cos(elev) * dist);
     camera.lookAt(0, -0.06 * ex, 0);
 
@@ -328,7 +334,7 @@ async function createHero() {
 
     // packets ride the column between the top and bottom slabs
     const yTop = topY + H / 2 - 0.03, yBot = botY - H / 2 + 0.03;
-    const amt = range(p, 0.14, 0.27);
+    const amt = range(p, 0.26, 0.36);
     const q = p * 4.2;
     for (let i = 0; i < PN; i++) {
       const pk = packets[i];
@@ -385,6 +391,10 @@ async function createHero() {
       }
     }
     pose(current, intro);
+    if (!SITE.reduced) {
+      const radius = Math.min(ch * (narrow ? .32 : .295), cw * (narrow ? .46 : .215));
+      return {l:cw/2-radius, r:cw/2+radius, t:ch/2-radius, b:ch/2+radius};
+    }
     return { l, r, t, b };
   }
 

@@ -16,8 +16,8 @@ window.PORTFOLIO = (function () {
     last: "KUMAR",
     role: "Full-Stack Developer",
     kicker: "Full-Stack Developer · Available for select work",
-    heroLine: "Building web applications that solve real-world *problems.*",
-    sub: "I design and build complete web applications — from frontend interfaces and backend systems to databases, APIs, search and cloud infrastructure.",
+    heroLine: "I build the tools behind *decisions.*",
+    sub: "I’m Sai Kumar Ravva. I build marketplaces, procurement tools and learning platforms, from the first click to the database transaction.",
     heroStack: ["PHP", "Laravel", "JavaScript", "React", "MySQL", "AWS"],
     email: "hello@saikumar.dev",
     links: {
@@ -44,6 +44,7 @@ window.PORTFOLIO = (function () {
   ];
 
   var NAV = [
+    { label: "Featured", href: "#featured" },
     { label: "About",   href: "#about" },
     { label: "Stack",   href: "#stack" },
     { label: "Work",    href: "#work" },
