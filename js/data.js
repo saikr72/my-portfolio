@@ -19,9 +19,9 @@ window.PORTFOLIO = (function () {
     heroLine: "I build the tools behind *decisions.*",
     sub: "I’m Sai Kumar Ravva. I build marketplaces, procurement tools and learning platforms, from the first click to the database transaction.",
     heroStack: ["PHP", "Laravel", "JavaScript", "React", "MySQL", "AWS"],
-    email: "hello@saikumar.dev",
+    email: "buildwith.ravva@gmail.com",
     links: {
-      email: "mailto:hello@saikumar.dev",
+      email: "mailto:buildwith.ravva@gmail.com",
       linkedin: "https://www.linkedin.com/in/saikumar-ravva-software-developer/",
       github: "https://github.com/saikr72",
       resume: null    // TODO: e.g. "assets/sai-kumar-resume.pdf"
