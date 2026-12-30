@@ -285,6 +285,14 @@ html:not(.js) .loader{display:none;}
 .hero-canvas-wrap{position:absolute;inset:0;}
 .hero-canvas{position:absolute;inset:0;width:100%;height:100%;}
 
+/* The film's lines: one per scene, each where that scene's picture is empty */
+.film-lines{position:absolute;inset:0;pointer-events:none;}
+.film-line{position:absolute;visibility:hidden;font-size:clamp(2.6rem, 6.2vw, 7rem);}
+.film-line--1{left:max(var(--gutter), 5vw);top:50%;transform:translateY(-50%);width:42vw;}
+.film-line--2{right:max(var(--gutter), 3vw);top:50%;transform:translateY(-50%);width:33vw;font-size:clamp(2.4rem, 5.4vw, 6.2rem);}
+.film-line--3{left:0;right:0;bottom:7vh;bottom:7svh;text-align:center;}
+.reduced .film-lines{display:none;}
+
 /* Projected layer tags */
 .hero-tags{position:absolute;inset:0;pointer-events:none;}
 .tag{
@@ -365,8 +373,11 @@ html.js .hero-intro{visibility:hidden;}
   .site-header{top:10px;}
   .nav-pill{padding:.35rem .35rem .35rem 1rem;}
 
-  /* canvas is 62% of the viewport; SAI sits above it, KUMAR below */
-  .hero-canvas-wrap{top:19%;bottom:auto;height:62%;}
+  /* the stack fills the middle 62%; SAI sits above it, KUMAR below, the strands run full height */
+  .hero-fallback{top:19%;bottom:19%;}
+  .film-line, .film-line--2{font-size:clamp(2.2rem, 11.5vw, 3.4rem);}
+  .film-line--1{left:16px;width:50vw;top:7%;transform:none;font-size:clamp(2rem, 10vw, 3rem);}
+  .film-line--2, .film-line--3{left:16px;right:16px;width:auto;top:auto;bottom:6%;transform:none;text-align:left;}
   .hero-stage{transform-origin:50% 30%;}
   .hero-kicker{left:16px;right:16px;bottom:14px;font-size:.62rem;}
   .hero-cue{display:none;}
@@ -940,3 +951,16 @@ html.js .hero-intro{visibility:hidden;}
 .reduced .path-pin{height:auto;}
 .reduced .path-body{height:auto;}
 @media (max-width: 760px){ .reduced .path-body{padding-top:1rem;} }
+
+/* Contact: the film's last shape, behind the heading */
+.contact{overflow:clip;}
+.contact .container{position:relative;}
+.contact-canvas{
+  position:absolute;right:-6%;top:0;width:min(62vw, 900px);height:min(62vw, 720px);
+  pointer-events:none;
+  -webkit-mask-image:radial-gradient(closest-side, #000 60%, transparent);mask-image:radial-gradient(closest-side, #000 60%, transparent);
+}
+@media (max-width: 760px){
+  .contact-canvas{right:-45%;top:-4%;width:120vw;height:120vw;}
+  .contact-sub{max-width:24ch;}
+}

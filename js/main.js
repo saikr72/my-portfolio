@@ -260,12 +260,71 @@
       ctas.appendChild(r);
     }
 
-    /* Static frame used for reduced motion: exploded, tags shown, full-size stage. */
-    const STATIC_P = 0.64;
+    /* ---- the film: scroll position in screens -> everything on the stage ----
+       Each track is a table of [screens, value]. It eases between keys and is
+       flat where two keys match, which is where a line is being read. */
+    const SCREENS = 6.4;
+    const track = keys => s => {
+      if (s <= keys[0][0]) return keys[0][1];
+      for (let i = 1; i < keys.length; i++) {
+        const [b, vb] = keys[i], [a, va] = keys[i - 1];
+        if (s < b) { const t = (s - a) / (b - a); return va + (vb - va) * t * t * (3 - 2 * t); }
+      }
+      return keys[keys.length - 1][1];
+    };
+    const T = {
+      explode: track([[0.3, 0], [1.15, 0.18], [2, 0.2], [2.85, 0.72], [3.75, 0.74], [4.5, 0], [SCREENS, 0]]),
+      shape:   track([[0.25, 0], [1.1, 1], [2, 1], [2.8, 2], [3.75, 2], [4.5, 3], [5.25, 3], [5.95, 4]]),
+      light:   track([[0, 0.85], [1.1, 1], [2, 1], [2.8, 0.4], [3.75, 0.4], [4.5, 0.8], [5.25, 0.8], [5.95, 1]]),
+      right:   track([[0.3, 0], [1.1, 0.2], [2, 0.2], [2.8, -0.2], [3.75, -0.2], [4.5, 0]]),
+      up:      track([[3.75, 0], [4.5, 0.12], [5.25, 0.12], [5.9, 0]]),
+      card:    track([[5.6, 0], [6.3, 1]])
+    };
+    /* Reading windows: in from, in to, out from, out to. */
+    const WINDOWS = [[0.95, 1.3, 1.85, 2.15], [2.65, 3.0, 3.6, 3.9], [4.35, 4.7, 5.2, 5.5]];
+    function film(p) {
+      const s = p * SCREENS, wide = !mqMobile.matches;
+      return {
+        s, p: T.explode(s), shape: T.shape(s), light: T.light(s), flow: s * 0.8,
+        right: wide ? T.right(s) : 0, up: wide ? T.up(s) : 0
+      };
+    }
+    /* Reduced motion: one still, the exploded stack with its tags. */
+    const STILL = { s: 3, p: 0.74, shape: 2, light: 0.35, flow: 2.6, right: 0, up: 0 };
+    const state = p => (reduced ? STILL : film(p));
+
+    const lines = D.FILM.map((text, k) => {
+      const el = h('p', 'film-line film-line--' + (k + 1) + ' display');
+      const words = [];
+      rich(h('span'), text).childNodes.forEach(n => {
+        n.textContent.split(/\s+/).filter(Boolean).forEach(w => {
+          const mask = h('span', 'w-mask'), inner = h(n.nodeName === 'EM' ? 'em' : 'span', 'w', w);
+          mask.appendChild(inner);
+          el.append(mask, ' ');
+          words.push(inner);
+        });
+      });
+      $('#film-lines').appendChild(el);
+      return { el, words, on: false };
+    });
+    function drawLines(s) {
+      lines.forEach((l, k) => {
+        const [a, b, c, d] = WINDOWS[k];
+        const on = !fallbackOn && s > a && s < d;
+        if (on !== l.on) { l.on = on; l.el.style.visibility = on ? 'visible' : 'hidden'; }
+        if (!on) return;
+        const n = l.words.length, out = easeIn(range(s, c, d));
+        l.words.forEach((w, i) => {
+          const from = a + (b - a) * 0.5 * (i / n);
+          const inn = easeOut(range(s, from, from + (b - a) * 0.5));
+          w.style.transform = 'translateY(' + ((1 - inn) * 118 - out * 118).toFixed(2) + '%)';
+        });
+      });
+    }
 
     let scene = null;
     let fallbackOn = false;
-    let progress = reduced ? STATIC_P : 0;
+    let progress = 0;
     let driver = null;      // scrub handle
     let flyDist = 0;
     let laidOut = false;
@@ -310,6 +369,7 @@
     function showFallback() {
       if (fallbackOn || scene) return;
       fallbackOn = true;
+      if (driver) driver.st.refresh(); // the still needs far less scroll than the film
       if (!fallback.firstChild) buildFallback();
       fallback.hidden = false;
       tagLayer.hidden = true;
@@ -383,27 +443,29 @@
     /* ---- one frame of the hero, a pure function of p ---- */
     function apply(p) {
       progress = p;
+      const now = state(p), s = now.s;
 
       // SAI / KUMAR fly out sideways
       if (!reduced) {
-        const fly = easeIn(range(p, 0.03, 0.3));
-        const fade = 1 - range(p, 0.12, 0.3);
+        const fly = easeIn(range(s, 0.08, 0.9));
+        const fade = 1 - range(s, 0.35, 0.9);
         gsap.set(first, { x: -fly * flyDist, opacity: fade });
         gsap.set(last, { x: fly * flyDist, opacity: fade });
-        const meta = 1 - range(p, 0, 0.06);
+        const meta = 1 - range(s, 0, 0.2);
         kicker.style.opacity = meta;
         cue.style.opacity = meta;
 
         // stage -> rounded card
-        const s = easeInOut(range(p, 0.7, 0.94));
-        gsap.set(stage, { scale: 1 - 0.26 * s, borderRadius: 30 * s });
-        stage.style.setProperty('--card-line', s.toFixed(3));
+        const c = T.card(s);
+        gsap.set(stage, { scale: 1 - 0.26 * c, borderRadius: 30 * c });
+        stage.style.setProperty('--card-line', c.toFixed(3));
+        drawLines(s);
       }
 
       // 3D scene + projected tags
       if (scene) {
-        const anchors = scene.render(p);
-        if (anchors) drawTags(anchors, p);
+        const anchors = scene.render(now);
+        if (anchors) drawTags(anchors, now.p);
       }
     }
 
@@ -437,7 +499,7 @@
     function start() {
       if (!hasGSAP) { $('#hero-intro').style.visibility = 'visible'; return; }
       if (!reduced) {
-        driver = scrub(pin, { start: 'top top', end: '+=300%', pin: true, anticipatePin: 1 }, apply);
+        driver = scrub(pin, { start: 'top top', end: () => '+=' + (fallbackOn ? 160 : SCREENS * 100) + '%', invalidateOnRefresh: true, pin: true, anticipatePin: 1 }, apply);
       }
       $('#hero-intro').style.visibility = 'visible';
       fontsReady.then(() => {
@@ -455,7 +517,7 @@
     });
 
     return {
-      stage, wrap, tags, STATIC_P,
+      stage, wrap, tags, state,
       get progress() { return driver ? driver.value : progress; },
       start, invalidate, layout, showFallback,
       attachScene(api) {

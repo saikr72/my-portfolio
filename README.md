@@ -33,6 +33,7 @@ reference/            the previous portfolio (source of truth for copy; not ship
 Edit `js/data.js` only. You never need to touch HTML or JS logic.
 
 - `PROFILE`: name, role, hero line, sub, email and links. A link set to `null` is not rendered at all.
+- `FILM`: the three big lines of the opening film, one per scene. The second one says "eight layers", so keep it in step with `LAYERS`.
 - `CHAPTERS`: each chapter's eyebrow and headline. Wrap the one emphasised word in `*asterisks*` and it renders in Instrument Serif italic.
 - `ABOUT`, `SKILLS`, `PROJECTS`, `PROCESS`, `TIMELINE`, `ERD`, `TERMINALS`, `EXPERIENCE`, `MARQUEE`, `LAYERS`: content for each section.
 
@@ -68,7 +69,9 @@ The theatre, its rail, the "01 / 05" counters and the case-study drawer all upda
 
 ## How the motion works
 
-- **Scroll engine:** `SITE.scrub(trigger, opts, onProgress)` in `main.js` wraps a ScrollTrigger. It eases a per-scene value toward the trigger's progress, and calls `onProgress` only when that value actually moves. Every scroll effect is a pure function of that value, so scrubbing is exact in both directions and an idle page does no work.
+- **Scroll engine:** `SITE.scrub(trigger, opts, onProgress)` in `main.js` wraps a ScrollTrigger. It eases a per-scene value toward the trigger's progress, and calls `onProgress` only when that value actually moves. Every scroll effect is a pure function of that value, so scrubbing is exact in both directions.
+- **Opening film:** the hero is pinned for 6.4 screens. `film()` in `main.js` turns the scroll position into everything on the stage (how far the stack is open, which shape the light strands take, where the stack sits) through small `[screens, value]` tables. A table is flat where a line is being read. `WINDOWS` sets when each line enters and leaves.
+- **Light strands:** `makeStrands()` in `three-scenes.js` is one instanced mesh whose shader blends between five shapes: fan, stream, spiral, hourglass and iris. The iris returns in Contact. Strands drift with time, so the hero and Contact draw every frame while they are on screen, and stop when they leave it. The design is adapted from the Ambrel (Energy Fibres) brief in [cinematic-scroll](https://github.com/Motionsites-AI/cinematic-scroll).
 - **Shared renderer:** one WebGL renderer serves the hero, About and the toolset. About and the toolset render into a corner of it and are copied to their own canvases. A scene renders only while its canvas is on screen.
 - **Reduced motion:** `prefers-reduced-motion: reduce` turns off Lenis, pins and scrubs. 3D scenes show one static frame, every section appears in its final state and terminals show their full text.
 - **No WebGL:** the hero falls back to a static SVG of the exploded stack, About to a lit layer list, and the toolset to its panel with a short note.

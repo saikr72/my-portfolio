@@ -57,6 +57,14 @@ window.PORTFOLIO = (function () {
 
   var MARQUEE = ["PHP", "Laravel", "JavaScript", "React", "MySQL", "AWS", "REST APIs", "Elasticsearch"];
 
+  /* The opening film: one big line per scene, in scroll order (see film() in main.js).
+     The second line counts LAYERS, so change it if you add or remove a layer. */
+  var FILM = [
+    "Every click is a *request.*",
+    "It runs through eight *layers.*",
+    "I build the whole *stack.*"
+  ];
+
   /* Chapter headings. */
   var CHAPTERS = {
     about:   { label: "CH 01", name: "About",          title: "Full-stack development from interface *to infrastructure.*" },
@@ -265,7 +273,7 @@ window.PORTFOLIO = (function () {
   };
 
   return {
-    PROFILE: PROFILE, LAYERS: LAYERS, NAV: NAV, LOADER: LOADER, MARQUEE: MARQUEE,
+    PROFILE: PROFILE, LAYERS: LAYERS, NAV: NAV, FILM: FILM, LOADER: LOADER, MARQUEE: MARQUEE,
     CHAPTERS: CHAPTERS, ABOUT: ABOUT, SKILLS: SKILLS, PROJECTS: PROJECTS,
     PROCESS: PROCESS, TIMELINE: TIMELINE, ERD: ERD, TERMINALS: TERMINALS,
     EXPERIENCE: EXPERIENCE, CONTACT: CONTACT

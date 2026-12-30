@@ -155,6 +155,127 @@ function roundedRectShape(w, d, r) {
 }
 
 /* ==========================================================================
+   Light strands: requests, drawn as ribbons of light. One instanced mesh whose
+   vertex shader knows five shapes and blends from one to the next:
+   0 fan, 1 stream through the stack, 2 spiral around it, 3 hourglass, 4 iris.
+   ========================================================================== */
+const STRAND_VERT = /* glsl */`
+  attribute vec4 seed;
+  uniform float uShape, uTime, uGrow, uCol, uWidth, uOff;
+  uniform vec2 uHalf, uRes;
+  uniform vec3 uRight, uUp, uFwd;
+  varying float vX, vS, vFade;
+  varying vec3 vCol;
+  const float TAU = 6.2831853;
+
+  vec3 shapeAt(int m, float s) {
+    float a = seed.x, b = seed.y, c = seed.z, d = seed.w;
+    if (m == 0) {                                   // fan, from the right edge, behind the stack
+      float th = (a - 0.5) * 2.3;
+      float bend = 1.0 - exp(-s * (2.0 + 2.5 * b));
+      float L = uHalf.x * (1.5 + 1.0 * c);
+      float w = sin(s * (3.0 + 3.0 * b) + d * TAU - uTime * (0.35 + 0.4 * c)) * 0.12 * uHalf.y * smoothstep(0.0, 0.5, s);
+      float x = uHalf.x * 1.12 - uOff - L * s * cos(th * bend * 0.8);
+      float y = uHalf.y * (uHalf.x < uHalf.y ? 0.12 : 0.55) + L * s * sin(th * bend) * 0.62 + w - s * s * uHalf.y * (uHalf.x < uHalf.y ? 0.18 : 0.5);
+      return uRight * x + uUp * y - uFwd * (1.4 + 2.0 * b * s);
+    }
+    if (m == 1) {                                   // in from the top right, down the stack, out bottom left
+      float ang = a * TAU, r = 0.75 * sqrt(b);
+      float inn = 1.0 - smoothstep(0.0, 0.42, s), outt = smoothstep(0.7, 1.0, s);
+      float y = mix(uCol * 1.5, -uCol * 1.35, smoothstep(0.12, 0.88, s));
+      float x = r * cos(ang), z = r * 0.7 * sin(ang);
+      x += inn * inn * uHalf.x * (1.5 + 0.4 * c) - outt * outt * uHalf.x * (1.3 + 0.5 * c);
+      y += inn * (0.25 + (c - 0.5) * 0.9) * uHalf.y - outt * (c - 0.3) * 0.8 * uHalf.y;
+      y += sin(s * 7.0 + d * TAU - uTime * 0.6) * 0.07 * uHalf.y * (inn + outt);
+      return vec3(x, y, z);
+    }
+    if (m == 2) {                                   // spiral around the exploded stack
+      float ang = a * TAU + s * (4.6 + 1.2 * c) + uTime * 0.07;
+      float r = 1.75 + 0.75 * b * b + 0.1 * sin(s * 9.0 + d * TAU - uTime * 0.5);
+      return vec3(cos(ang) * r, mix(uCol, -uCol, s) * (1.12 + 0.2 * d), sin(ang) * r);
+    }
+    if (m == 3) {                                   // ruled hourglass: straight lines between two rings
+      float ang = floor(a * 84.0) / 84.0 * TAU + (b - 0.5) * 0.02 + uTime * 0.05;
+      float R = 3.9 + 0.12 * c, tw = 2.35;
+      vec2 p0 = vec2(cos(ang), sin(ang)) * R, p1 = vec2(cos(ang + tw), sin(ang + tw)) * R;
+      vec2 q = mix(p0, p1, s);
+      return vec3(q.x, mix(1.0, -1.0, s) * uHalf.y * 1.25, q.y);
+    }
+    float ang = a * TAU + s * 0.35 + uTime * 0.03;  // iris, facing the camera
+    float r = uHalf.y * mix(0.42 + 0.06 * b, 0.95 + 0.75 * c, s);
+    r += sin(s * 5.0 + d * TAU - uTime * 0.7) * 0.02 * uHalf.y;
+    return uRight * cos(ang) * r * 1.12 + uUp * sin(ang) * r - uFwd * 1.8;
+  }
+  vec3 path(float s) {
+    float m = clamp(uShape, 0.0, 4.0), k = min(floor(m), 3.0), f = m - k;
+    f = smoothstep(seed.w * 0.3, 0.7 + seed.w * 0.3, f);  // strands leave one after another
+    int i = int(k);
+    if (f <= 0.0) return shapeAt(i, s);
+    if (f >= 1.0) return shapeAt(i + 1, s);
+    return mix(shapeAt(i, s), shapeAt(i + 1, s), f);
+  }
+  void main() {
+    float s = position.x, e = 0.006;
+    vec4 c  = projectionMatrix * viewMatrix * vec4(path(s), 1.0);
+    vec4 c0 = projectionMatrix * viewMatrix * vec4(path(s - e), 1.0);
+    vec4 c1 = projectionMatrix * viewMatrix * vec4(path(s + e), 1.0);
+    vec2 t = (c1.xy / c1.w - c0.xy / c0.w) * uRes;
+    vec2 n = normalize(vec2(-t.y, t.x) + 1e-6);
+    c.xy += n * position.y * uWidth * (0.6 + 1.1 * seed.y * seed.y) / uRes * c.w;
+    gl_Position = c;
+    vX = position.y; vS = s;
+    float tip = 1.0 - smoothstep(uGrow * 1.1 - 0.1, uGrow * 1.1, s);
+    vFade = tip * smoothstep(0.0, 0.05, s) * (1.0 - smoothstep(0.72, 1.0, s)) * (0.3 + 0.9 * seed.z);
+    // the hourglass thins out low down, where its line of text sits
+    vFade *= 1.0 - smoothstep(0.62, 0.8, s) * (1.0 - smoothstep(0.0, 0.8, abs(uShape - 3.0)));
+    // a request travelling along the strand
+    float run = fract(seed.w + uTime * (0.05 + 0.07 * seed.y)) * 1.3 - 0.15;
+    vFade *= 1.0 + 3.0 * exp(-pow((s - run) * 26.0, 2.0));
+    vCol = seed.x * 7.0 - floor(seed.x * 7.0) < 0.1 ? vec3(1.0, 0.42, 0.06)
+         : seed.w < 0.45 ? vec3(0.16, 0.72, 0.42) : vec3(0.17, 0.42, 1.0);
+  }`;
+const STRAND_FRAG = /* glsl */`
+  uniform float uLight;
+  varying float vX, vS, vFade;
+  varying vec3 vCol;
+  void main() {
+    float core = exp(-vX * vX * 36.0), halo = exp(-vX * vX * 5.0) - 0.0067;
+    vec3 c = (vCol * (halo * 0.16 + core * 0.55) + vec3(0.85, 0.95, 1.0) * core * core * 0.22) * vFade * uLight;
+    c = 1.0 - exp(-c);
+    gl_FragColor = vec4(c, max(c.r, max(c.g, c.b)) * 0.6);
+  }`;
+function makeStrands(count) {
+  const SEG = 72, r = rng(532321);
+  const geo = new THREE.InstancedBufferGeometry();
+  const pos = new Float32Array((SEG + 1) * 6), idx = [];
+  for (let i = 0; i <= SEG; i++) {
+    pos.set([i / SEG, -1, 0, i / SEG, 1, 0], i * 6);
+    if (i < SEG) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  const seed = new Float32Array(count * 4).map(() => r());
+  geo.setAttribute('seed', new THREE.InstancedBufferAttribute(seed, 4));
+  geo.instanceCount = count;
+  const mat = new THREE.ShaderMaterial({
+    vertexShader: STRAND_VERT, fragmentShader: STRAND_FRAG,
+    uniforms: {
+      uShape: { value: 0 }, uTime: { value: 0 }, uGrow: { value: 1 }, uCol: { value: 1 }, uWidth: { value: 9 }, uOff: { value: 0 }, uLight: { value: 1 },
+      uHalf: { value: new THREE.Vector2(1, 1) }, uRes: { value: new THREE.Vector2(1, 1) },
+      uRight: { value: new THREE.Vector3(1, 0, 0) }, uUp: { value: new THREE.Vector3(0, 1, 0) }, uFwd: { value: new THREE.Vector3(0, 0, 1) }
+    },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 5;
+  return { mesh, u: mat.uniforms };
+}
+/* Seconds for the strands' own drift. Held still under reduced motion. */
+const drift = () => (SITE.reduced ? 12 : 12 + performance.now() / 1000);
+
+/* ==========================================================================
    Hero: the 8-slab monolith
    ========================================================================== */
 /* Yield to the main thread between heavy boot steps so none of them blocks input for long. */
@@ -255,11 +376,14 @@ async function createHero() {
   pMesh.frustumCulled = hMesh.frustumCulled = false;
   rig.add(pMesh, hMesh);
 
+  const strands = makeStrands(SITE.isMobile() ? 190 : 340);
+  scene.add(strands.mesh);
+
   /* --- layout state --- */
   let cw = 1, ch = 1;
   let narrow = false;
   let intro = SITE.reduced || SITE.loader.finished ? 1 : 0;
-  let current = SITE.hero.progress;
+  let current = SITE.hero.state(SITE.hero.progress);
   let visible = true;
   let dirty = true;
   let firstFrame = false;
@@ -309,27 +433,41 @@ async function createHero() {
     return { ex, sp, topY, botY };
   }
 
-  function pose(p, introV) {
+  function pose(st, introV) {
+    const p = st.p;
     const { ex, sp, topY, botY } = poseStack(p, introV, null);
 
     // camera: elevation rises and the camera pulls back so the exploded stack fits
     const elev = THREE.MathUtils.degToRad(lerp(12, 24, ex));
     const hWhole = N * H + (N - 1) * G0;
     const hEx = hWhole + (N - 1) * sp;
-    const dWhole = narrow ? fitDistance(hWhole, 0.74, 0.78, elev) : fitDistance(hWhole, 0.6, 0.5, elev);
-    const dEx = narrow ? fitDistance(hEx, 0.86, 0.6, elev) : fitDistance(hEx, 0.76, 0.5, elev);
+    const dWhole = narrow ? fitDistance(hWhole, 0.46, 0.78, elev) : fitDistance(hWhole, 0.6, 0.5, elev);
+    const dEx = narrow ? fitDistance(hEx, 0.53, 0.6, elev) : fitDistance(hEx, 0.76, 0.5, elev);
     const dist = lerp(dWhole, dEx, ex);
     camera.position.set(0, Math.sin(elev) * dist, Math.cos(elev) * dist);
     camera.lookAt(0, -0.06 * ex, 0);
 
     // narrow screens: slide the stack left to make room for right-hand tags
-    const shift = narrow ? easeInOut(range(p, 0.36, 0.5)) * cw * 0.15 : 0;
-    camera.setViewOffset(cw, ch, shift, 0, cw, ch);
+    const shift = narrow ? easeInOut(range(p, 0.36, 0.5)) * cw * 0.15 : -st.right * cw;
+    camera.setViewOffset(cw, ch, shift, st.up * ch, cw, ch);
+
+    // light strands: sized to the frame at the stack's distance
+    const u = strands.u, hh = dist * tanHalf();
+    u.uHalf.value.set(hh * camera.aspect, hh);
+    u.uRes.value.set(cw, ch);
+    u.uWidth.value = narrow ? 6 : 8;
+    u.uOff.value = (-shift / cw) * 2 * hh * camera.aspect;
+    u.uCol.value = topY + H / 2;
+    u.uShape.value = st.shape;
+    u.uLight.value = st.light;
+    u.uGrow.value = easeOut(range(introV, 0.15, 1));
+    camera.updateMatrixWorld(true);
+    camera.matrixWorld.extractBasis(u.uRight.value, u.uUp.value, u.uFwd.value);
 
     // packets ride the column between the top and bottom slabs
     const yTop = topY + H / 2 - 0.03, yBot = botY - H / 2 + 0.03;
     const amt = range(p, 0.14, 0.27);
-    const q = p * 4.2;
+    const q = st.flow;
     for (let i = 0; i < PN; i++) {
       const pk = packets[i];
       const f = frac(pk.phase + pk.speed * q);
@@ -374,7 +512,7 @@ async function createHero() {
 
   /* Whole-state projected bounds (for sizing SAI / KUMAR). */
   function measure() {
-    pose(0, 1);
+    pose({ p: 0, shape: 0, light: 1, flow: 0, right: 0, up: 0 }, 1);
     let l = Infinity, r = -Infinity, t = Infinity, b = -Infinity;
     for (const s of slabs) {
       for (const [x, z] of corners) {
@@ -390,6 +528,7 @@ async function createHero() {
 
   function draw() {
     pose(current, intro);
+    strands.u.uTime.value = drift();
     renderer.render(scene, camera);
     dirty = false;
     if (!firstFrame) { firstFrame = true; SITE.loader.step('frame'); }
@@ -412,7 +551,14 @@ async function createHero() {
   if (renderer.extensions.has('KHR_parallel_shader_compile')) await renderer.compileAsync(scene, camera);
   new ResizeObserver(() => { resize(); SITE.hero.onSceneResize(); }).observe(wrap);
 
-  watchVisibility(canvas, v => { visible = v; if (v && dirty) SITE.hero.invalidate(); });
+  /* The strands keep flowing while the hero is on screen, so it draws every tick there. */
+  const live = !SITE.reduced;
+  const tick = () => { if (visible) draw(); };
+  watchVisibility(canvas, v => {
+    visible = v;
+    if (v && dirty) SITE.hero.invalidate();
+    if (live) { gsap.ticker.remove(tick); if (v) gsap.ticker.add(tick); }
+  });
 
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); SITE.hero.sceneFailed(); });
 
@@ -458,7 +604,7 @@ async function createHero() {
       cam.aspect = w / h;
       cam.updateProjectionMatrix();
       poseStack(0, 1, look);
-      pMesh.visible = hMesh.visible = false;
+      pMesh.visible = hMesh.visible = strands.mesh.visible = false;
       const elev = THREE.MathUtils.degToRad(15);
       const t = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
       const hWhole = N * H + (N - 1) * G0;
@@ -468,23 +614,61 @@ async function createHero() {
       cam.lookAt(0.12, 0, 0);
       scene.updateMatrixWorld(true);
       renderTo(target, ctx, scene, cam, w, h);
-      pMesh.visible = hMesh.visible = true;
+      pMesh.visible = hMesh.visible = strands.mesh.visible = true;
     }
     new ResizeObserver(() => { if (pending && vis) frame(pending); }).observe(target);
     watchVisibility(target, v => { vis = v; if (v && pending) frame(pending); });
     return { render(look) { pending = look; if (vis) frame(look); } };
   }
 
+  /* Contact: the film's last shape comes back and opens as the section arrives. */
+  function irisView(target) {
+    const ctx = target.getContext('2d');
+    const cam = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
+    const sc = new THREE.Scene();
+    const s = makeStrands(SITE.isMobile() ? 170 : 300);
+    s.u.uShape.value = 4;
+    s.u.uLight.value = 0.42; // it sits behind the heading
+    sc.add(s.mesh);
+    let vis = false, open = SITE.reduced ? 1 : 0;
+    function frame() {
+      const { w, h } = fitTarget(target);
+      cam.aspect = w / h;
+      cam.position.set(0, 0, 12);
+      cam.updateProjectionMatrix();
+      cam.updateMatrixWorld(true);
+      const half = 12 * tanHalf() * Math.min(1, cam.aspect) * 0.6;
+      s.u.uHalf.value.set(half, half);
+      s.u.uRes.value.set(w, h);
+      s.u.uWidth.value = w < 700 ? 6 : 8;
+      s.u.uGrow.value = open;
+      s.u.uTime.value = drift();
+      renderTo(target, ctx, sc, cam, w, h);
+    }
+    const loop = () => frame();
+    new ResizeObserver(() => { if (vis) frame(); }).observe(target);
+    watchVisibility(target, v => {
+      vis = v;
+      if (live) { gsap.ticker.remove(loop); if (v) gsap.ticker.add(loop); }
+      else if (v) frame();
+    });
+    if (live) SITE.scrub(target, { start: 'top 85%', end: 'top 15%' }, p => { open = p; });
+  }
+
   const api = {
-    renderTo, fitTarget, aboutView,
-    render(p) {
-      current = p;
+    renderTo, fitTarget, aboutView, irisView,
+    /* Takes the film state for this scroll position and returns the tag anchors.
+       While live, the ticker above does the drawing. */
+    render(st) {
+      current = st;
       if (!visible) { dirty = true; return null; }
-      return draw();
+      if (!live || !firstFrame) return draw();
+      pose(current, intro);
+      return anchors();
     },
     measure,
     setIntro(v) { intro = v; },
-    /* Render one frame at a fixed size (used once to export assets/og.png). */
+    /* Render one frame at a fixed size; p = film progress 0..1 (used once to export assets/og.png). */
     exportFrame(w, h, p) {
       const prev = { cw, ch, dpr: renderer.getPixelRatio() };
       renderer.setPixelRatio(1);
@@ -492,7 +676,7 @@ async function createHero() {
       cw = w; ch = h; narrow = false;
       camera.aspect = w / h; camera.updateProjectionMatrix();
       const saved = current;
-      current = p;
+      current = SITE.hero.state(p);
       const a = draw();
       const url = canvas.toDataURL('image/png');
       current = saved;
@@ -780,6 +964,7 @@ if (SITE) {
       SITE.heroScene = hero;
       SITE.hero.attachScene(hero);
       if (SITE.about) SITE.about.attachView(hero.aboutView(document.getElementById('about-canvas')));
+      hero.irisView(document.getElementById('contact-canvas'));
       // Defer the toolset scene until its section nears the viewport.
       const stack = document.getElementById('stack');
       if (stack && SITE.toolset) {
