@@ -263,9 +263,9 @@
     /* ---- the film: scroll position in screens -> everything on the stage ----
        Each track is a table of [screens, value]. It eases between keys and is
        flat where two keys match, which is where a line is being read. */
-    const KNOT = 1.3;      // the knot folds into the stack, then the story starts at 0
+    const OPENING = 1.3;   // the cursor block opens into the stack, then the story starts at 0
     const STORY = 6.4;
-    const SCREENS = KNOT + STORY;
+    const SCREENS = OPENING + STORY;
     const track = keys => s => {
       if (s <= keys[0][0]) return keys[0][1];
       for (let i = 1; i < keys.length; i++) {
@@ -286,14 +286,14 @@
     /* Reading windows: in from, in to, out from, out to. */
     const WINDOWS = [[0.95, 1.3, 1.85, 2.15], [2.65, 3.0, 3.6, 3.9], [4.35, 4.7, 5.2, 5.5]];
     function film(p) {
-      const s = p * SCREENS - KNOT, wide = !mqMobile.matches;
+      const s = p * SCREENS - OPENING, wide = !mqMobile.matches;
       return {
-        s, knot: 0.29 * range(s, -KNOT, -0.35), opening: s < 0.5, grow: T.grow(s), p: T.explode(s), shape: T.shape(s), light: T.light(s), flow: s * 0.8,
+        s, cursor: 1 - range(s, -OPENING, -0.35), opening: s < 0.5, grow: T.grow(s), p: T.explode(s), shape: T.shape(s), light: T.light(s), flow: s * 0.8,
         right: wide ? T.right(s) : 0, up: wide ? T.up(s) : 0
       };
     }
     /* Reduced motion: one still, the exploded stack with its tags. */
-    const STILL = { s: 3, knot: 1, opening: false, grow: 1, p: 0.74, shape: 2, light: 0.35, flow: 2.6, right: 0, up: 0 };
+    const STILL = { s: 3, cursor: 0, opening: false, grow: 1, p: 0.74, shape: 2, light: 0.35, flow: 2.6, right: 0, up: 0 };
     const state = p => (reduced ? STILL : film(p));
 
     const lines = D.FILM.map((text, k) => {
@@ -454,7 +454,7 @@
         const fade = 1 - range(s, 0.35, 0.9);
         gsap.set(first, { x: -fly * flyDist, opacity: fade });
         gsap.set(last, { x: fly * flyDist, opacity: fade });
-        const meta = 1 - range(s, -KNOT, -KNOT + 0.2);
+        const meta = 1 - range(s, -OPENING, -OPENING + 0.2);
         kicker.style.opacity = meta;
         cue.style.opacity = meta;
 

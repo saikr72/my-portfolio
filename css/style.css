@@ -2,10 +2,9 @@
    Tokens
    ========================================================================== */
 /* Kinetic opening and featured build */
-body .hero-bg{background:radial-gradient(ellipse 34% 47% at 50% 48%,#123b42a6,transparent),radial-gradient(ellipse 50% 64% at 50% 48%,#101d35,transparent),#07090d}
+body .hero-bg{background:radial-gradient(ellipse 34% 47% at 50% 48%,rgba(63,140,103,.2),transparent),radial-gradient(ellipse 50% 64% at 50% 48%,rgba(63,140,103,.09),transparent),var(--bg)}
 #motion{position:absolute;bottom:clamp(16px,3vh,34px);left:50%;transform:translateX(-50%);padding:12px 16px;border:1px solid #ffffff35;border-radius:99px;color:#c3ced8;background:#0a121caa;font:500 .69rem var(--font-mono);letter-spacing:.04em}
-#motion:hover,#motion:focus-visible{border-color:#72ffda;color:#72ffda}
-body .hero-kicker .dot,body .hero-cue-bar span{background:#72ffda}
+#motion:hover,#motion:focus-visible{border-color:var(--accent);color:var(--text)}
 section.feature{display:grid;grid-template-columns:.82fr 1.18fr;align-items:center;gap:clamp(32px,6vw,96px);padding-block:clamp(64px,9vw,150px);border-top:1px solid var(--line-strong);scroll-margin-top:68px}
 .feature-label{font:500 .74rem var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:#72ffda}
 .feature h2{font-size:clamp(3rem,6.4vw,7.5rem);margin:22px 0}

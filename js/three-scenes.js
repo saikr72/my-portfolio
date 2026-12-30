@@ -1,9 +1,8 @@
 /* ==========================================================================
    three-scenes.js — WebGL scenes (ES module).
-   The opening knot responds to time and pointer input. Scroll progress
+   The opening cursor block responds to time and pointer input. Scroll progress
    controls the transition to the labeled stack and the chapter scenes.
    ========================================================================== */
-import { createKnot } from './knot.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -344,7 +343,30 @@ async function createHero() {
     return { g, mat, band, bandCol: col.clone().multiplyScalar(1.35), baseY: (MID - i) * PITCH, k: Math.abs(i - MID) };
   });
 
-  const poseKnot = createKnot(rig, slabs, W, H, DP, canvas);
+  /* The opening: the logo's block cursor (SAI▍) in 3D. It is the same eight slabs,
+     closed up, narrowed to the mark's proportions and wearing a green shell each. */
+  const CURSOR_X = 0.6, CURSOR_Z = 0.3;
+  const shellGeo = new RoundedBoxGeometry(W + 0.05, H + 0.004, DP + 0.05, 2, 0.012); // near-square edges: closed, the seams are hairlines
+  slabs.forEach(s => {
+    s.shell = new THREE.Mesh(shellGeo, new THREE.MeshPhysicalMaterial({
+      color: 0x2f7a57, emissive: 0x3f8c67, metalness: 0.45, roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.2, transparent: true
+    }));
+    s.shell.renderOrder = 1;
+    s.g.add(s.shell);
+  });
+  const aim = { x: 0, y: 0, tx: 0, ty: 0 };
+  canvas.addEventListener('pointermove', e => {
+    const r = canvas.getBoundingClientRect();
+    aim.tx = (e.clientX - r.left) / r.width - 0.5;
+    aim.ty = (e.clientY - r.top) / r.height - 0.5;
+  });
+  canvas.addEventListener('pointerleave', () => { aim.tx = aim.ty = 0; });
+  const motionBtn = document.getElementById('motion');
+  motionBtn.addEventListener('click', () => {
+    SITE.motionPaused = !SITE.motionPaused; // also stops the light strands
+    motionBtn.textContent = SITE.motionPaused ? '▶  Play motion' : 'Ⅱ  Pause motion';
+  });
+
   /* soft contact shadow under the stack */
   const shadowTex = (() => {
     const c = document.createElement('canvas');
@@ -412,20 +434,25 @@ async function createHero() {
   /* Pose the stack for progress p. Pure: same inputs -> same frame.
      `look` (About's re-framing) adds per-layer glow + lift and overrides the turn. */
   function poseStack(p, introV, look, st) {
-    const knot = st ? st.knot : 1;
+    const cursor = st ? st.cursor : 0; // 1 = the closed cursor block, 0 = the stack
     const ex = easeInOut(range(p, 0.05, 0.5));
     const sp = spread();
 
     // slabs: staggered separation (outer slabs lead), slight differential twist
     let topY = -Infinity, botY = Infinity;
+    // a soft version of the logo's cursor blink: on, dim, on
+    const beat = frac(clock / 1.6), blink = 0.12 + 0.5 * (1 - easeInOut(range(beat, 0.5, 0.62)) + easeInOut(range(beat, 0.88, 1)));
     for (let i = 0; i < N; i++) {
       const s = slabs[i];
       const st = 0.05 + (MID - s.k) * 0.03;
       const e = easeInOut(range(p, st, st + 0.36));
-      const y = s.baseY + (MID - i) * sp * e;
-      const assembled = look || SITE.reduced ? 1 : easeInOut(range(knot, .245, .29));
-      s.g.visible = assembled > 0;
-      s.g.scale.setScalar(assembled);
+      // the block opens from the top layer down
+      const c = 1 - easeInOut(range(1 - cursor, i * 0.06, i * 0.06 + 0.58));
+      const y = lerp(s.baseY + (MID - i) * sp * e, (MID - i) * (H + 0.006), c);
+      s.g.scale.set(lerp(1, CURSOR_X, c), 1, lerp(1, CURSOR_Z, c));
+      s.shell.visible = c > 0.002;
+      s.shell.material.opacity = Math.min(1, c * 1.6);
+      s.shell.material.emissiveIntensity = blink;
       s.g.position.y = y;
       s.g.rotation.y = (i - MID) * 0.022 * e;
       const lift = look ? look.lift[i] : 0;
@@ -441,8 +468,12 @@ async function createHero() {
 
     // rig: ~35° turn across the explosion
     rig.rotation.y = look ? look.rot : lerp(-0.24, -0.24 + THREE.MathUtils.degToRad(35), easeInOut(range(p, 0.04, 0.52)));
-    poseKnot(knot, introV, look, !!st && st.opening);
-    shadow.visible = !!look || SITE.reduced || knot > .25;
+    // the cursor block sways and leans towards the pointer; the stack stands still
+    rig.rotation.y += cursor * (Math.sin(clock * 0.6) * 0.16 + aim.x * 0.7 - 0.12);
+    rig.rotation.x = cursor * aim.y * 0.25;
+    rig.scale.setScalar(st ? 0.86 + 0.14 * easeOut(introV) : 1);
+    shadow.scale.setScalar(lerp(1, 0.6, cursor));
+    if (st) motionBtn.hidden = SITE.reduced || !st.opening;
     return { ex, sp, topY, botY };
   }
 
@@ -456,9 +487,7 @@ async function createHero() {
     const hEx = hWhole + (N - 1) * sp;
     const dWhole = narrow ? fitDistance(hWhole, 0.46, 0.78, elev) : fitDistance(hWhole, 0.6, 0.5, elev);
     const dEx = narrow ? fitDistance(hEx, 0.53, 0.6, elev) : fitDistance(hEx, 0.76, 0.5, elev);
-    // the knot needs a little more room than the closed stack it folds into
-    const dKnot = Math.max(dWhole, fitDistance(3.6, narrow ? 0.49 : 0.79, narrow ? 0.65 : 0.34, 0));
-    const dist = lerp(lerp(dKnot, dWhole, easeInOut(range(st.knot, 0.08, 0.29))), dEx, ex);
+    const dist = lerp(dWhole, dEx, ex);
     camera.position.set(0, Math.sin(elev) * dist, Math.cos(elev) * dist);
     camera.lookAt(0, -0.06 * ex, 0);
 
@@ -528,7 +557,7 @@ async function createHero() {
 
   /* Whole-state projected bounds (for sizing SAI / KUMAR). */
   function measure() {
-    pose({ p: 0, knot: 0, opening: true, grow: 0, shape: 0, light: 0, flow: 0, right: 0, up: 0 }, 1);
+    pose({ p: 0, cursor: 0, opening: true, grow: 0, shape: 0, light: 0, flow: 0, right: 0, up: 0 }, 1);
     let l = Infinity, r = -Infinity, t = Infinity, b = -Infinity;
     for (const s of slabs) {
       for (const [x, z] of corners) {
@@ -539,17 +568,14 @@ async function createHero() {
       }
     }
     pose(current, intro);
-    if (!SITE.reduced) {
-      const radius = Math.min(ch * (narrow ? .2 : .295), cw * (narrow ? .46 : .215));
-      // clear both the knot and the stack it becomes
-      return { l: Math.min(l, cw/2-radius), r: Math.max(r, cw/2+radius), t: Math.min(t, ch/2-radius), b: Math.max(b, ch/2+radius) };
-    }
     return { l, r, t, b };
   }
 
   function draw() {
+    const now = drift();
+    if (!SITE.motionPaused) { aim.x += (aim.tx - aim.x) * 0.06; aim.y += (aim.ty - aim.y) * 0.06; }
     pose(current, intro);
-    strands.u.uTime.value = drift();
+    strands.u.uTime.value = now;
     renderer.render(scene, camera);
     dirty = false;
     if (!firstFrame) { firstFrame = true; SITE.loader.step('frame'); }
