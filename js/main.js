@@ -263,7 +263,9 @@
     /* ---- the film: scroll position in screens -> everything on the stage ----
        Each track is a table of [screens, value]. It eases between keys and is
        flat where two keys match, which is where a line is being read. */
-    const SCREENS = 6.4;
+    const KNOT = 1.3;      // the knot folds into the stack, then the story starts at 0
+    const STORY = 6.4;
+    const SCREENS = KNOT + STORY;
     const track = keys => s => {
       if (s <= keys[0][0]) return keys[0][1];
       for (let i = 1; i < keys.length; i++) {
@@ -273,9 +275,10 @@
       return keys[keys.length - 1][1];
     };
     const T = {
-      explode: track([[0.3, 0], [1.15, 0.18], [2, 0.2], [2.85, 0.72], [3.75, 0.74], [4.5, 0], [SCREENS, 0]]),
+      explode: track([[0.3, 0], [1.15, 0.18], [2, 0.2], [2.85, 0.72], [3.75, 0.74], [4.5, 0], [STORY, 0]]),
       shape:   track([[0.25, 0], [1.1, 1], [2, 1], [2.8, 2], [3.75, 2], [4.5, 3], [5.25, 3], [5.95, 4]]),
-      light:   track([[0, 0.85], [1.1, 1], [2, 1], [2.8, 0.4], [3.75, 0.4], [4.5, 0.8], [5.25, 0.8], [5.95, 1]]),
+      light:   track([[-0.45, 0], [0.1, 0.85], [1.1, 1], [2, 1], [2.8, 0.4], [3.75, 0.4], [4.5, 0.8], [5.25, 0.8], [5.95, 1]]),
+      grow:    track([[-0.45, 0], [0.2, 1]]),
       right:   track([[0.3, 0], [1.1, 0.2], [2, 0.2], [2.8, -0.2], [3.75, -0.2], [4.5, 0]]),
       up:      track([[3.75, 0], [4.5, 0.12], [5.25, 0.12], [5.9, 0]]),
       card:    track([[5.6, 0], [6.3, 1]])
@@ -283,14 +286,14 @@
     /* Reading windows: in from, in to, out from, out to. */
     const WINDOWS = [[0.95, 1.3, 1.85, 2.15], [2.65, 3.0, 3.6, 3.9], [4.35, 4.7, 5.2, 5.5]];
     function film(p) {
-      const s = p * SCREENS, wide = !mqMobile.matches;
+      const s = p * SCREENS - KNOT, wide = !mqMobile.matches;
       return {
-        s, p: T.explode(s), shape: T.shape(s), light: T.light(s), flow: s * 0.8,
+        s, knot: 0.29 * range(s, -KNOT, -0.35), opening: s < 0.5, grow: T.grow(s), p: T.explode(s), shape: T.shape(s), light: T.light(s), flow: s * 0.8,
         right: wide ? T.right(s) : 0, up: wide ? T.up(s) : 0
       };
     }
     /* Reduced motion: one still, the exploded stack with its tags. */
-    const STILL = { s: 3, p: 0.74, shape: 2, light: 0.35, flow: 2.6, right: 0, up: 0 };
+    const STILL = { s: 3, knot: 1, opening: false, grow: 1, p: 0.74, shape: 2, light: 0.35, flow: 2.6, right: 0, up: 0 };
     const state = p => (reduced ? STILL : film(p));
 
     const lines = D.FILM.map((text, k) => {
@@ -451,7 +454,7 @@
         const fade = 1 - range(s, 0.35, 0.9);
         gsap.set(first, { x: -fly * flyDist, opacity: fade });
         gsap.set(last, { x: fly * flyDist, opacity: fade });
-        const meta = 1 - range(s, 0, 0.2);
+        const meta = 1 - range(s, -KNOT, -KNOT + 0.2);
         kicker.style.opacity = meta;
         cue.style.opacity = meta;
 

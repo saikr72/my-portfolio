@@ -1,8 +1,9 @@
 /* ==========================================================================
    three-scenes.js — WebGL scenes (ES module).
-   Every visual is a pure function of a progress value handed in by the
-   scroll engine in main.js; nothing accumulates between frames.
+   The opening knot responds to time and pointer input. Scroll progress
+   controls the transition to the labeled stack and the chapter scenes.
    ========================================================================== */
+import { createKnot } from './knot.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -272,8 +273,14 @@ function makeStrands(count) {
   mesh.renderOrder = 5;
   return { mesh, u: mat.uniforms };
 }
-/* Seconds for the strands' own drift. Held still under reduced motion. */
-const drift = () => (SITE.reduced ? 12 : 12 + performance.now() / 1000);
+/* Seconds for the strands' own drift. Held still by the Pause motion button and under reduced motion. */
+let clock = 12, clockAt = performance.now();
+const drift = () => {
+  const now = performance.now();
+  if (!SITE.reduced && !SITE.motionPaused) clock += Math.min((now - clockAt) / 1000, 0.1);
+  clockAt = now;
+  return clock;
+};
 
 /* ==========================================================================
    Hero: the 8-slab monolith
@@ -337,6 +344,7 @@ async function createHero() {
     return { g, mat, band, bandCol: col.clone().multiplyScalar(1.35), baseY: (MID - i) * PITCH, k: Math.abs(i - MID) };
   });
 
+  const poseKnot = createKnot(rig, slabs, W, H, DP, canvas);
   /* soft contact shadow under the stack */
   const shadowTex = (() => {
     const c = document.createElement('canvas');
@@ -403,7 +411,8 @@ async function createHero() {
 
   /* Pose the stack for progress p. Pure: same inputs -> same frame.
      `look` (About's re-framing) adds per-layer glow + lift and overrides the turn. */
-  function poseStack(p, introV, look) {
+  function poseStack(p, introV, look, st) {
+    const knot = st ? st.knot : 1;
     const ex = easeInOut(range(p, 0.05, 0.5));
     const sp = spread();
 
@@ -413,8 +422,10 @@ async function createHero() {
       const s = slabs[i];
       const st = 0.05 + (MID - s.k) * 0.03;
       const e = easeInOut(range(p, st, st + 0.36));
-      const drop = 1 - easeOut(range(introV, (N - 1 - i) * 0.07, (N - 1 - i) * 0.07 + 0.5));
-      const y = s.baseY + (MID - i) * sp * e + drop * (5 + (N - i) * 0.35);
+      const y = s.baseY + (MID - i) * sp * e;
+      const assembled = look || SITE.reduced ? 1 : easeInOut(range(knot, .245, .29));
+      s.g.visible = assembled > 0;
+      s.g.scale.setScalar(assembled);
       s.g.position.y = y;
       s.g.rotation.y = (i - MID) * 0.022 * e;
       const lift = look ? look.lift[i] : 0;
@@ -430,12 +441,14 @@ async function createHero() {
 
     // rig: ~35° turn across the explosion
     rig.rotation.y = look ? look.rot : lerp(-0.24, -0.24 + THREE.MathUtils.degToRad(35), easeInOut(range(p, 0.04, 0.52)));
+    poseKnot(knot, introV, look, !!st && st.opening);
+    shadow.visible = !!look || SITE.reduced || knot > .25;
     return { ex, sp, topY, botY };
   }
 
   function pose(st, introV) {
     const p = st.p;
-    const { ex, sp, topY, botY } = poseStack(p, introV, null);
+    const { ex, sp, topY, botY } = poseStack(p, introV, null, st);
 
     // camera: elevation rises and the camera pulls back so the exploded stack fits
     const elev = THREE.MathUtils.degToRad(lerp(12, 24, ex));
@@ -443,7 +456,9 @@ async function createHero() {
     const hEx = hWhole + (N - 1) * sp;
     const dWhole = narrow ? fitDistance(hWhole, 0.46, 0.78, elev) : fitDistance(hWhole, 0.6, 0.5, elev);
     const dEx = narrow ? fitDistance(hEx, 0.53, 0.6, elev) : fitDistance(hEx, 0.76, 0.5, elev);
-    const dist = lerp(dWhole, dEx, ex);
+    // the knot needs a little more room than the closed stack it folds into
+    const dKnot = Math.max(dWhole, fitDistance(3.6, narrow ? 0.49 : 0.79, narrow ? 0.65 : 0.34, 0));
+    const dist = lerp(lerp(dKnot, dWhole, easeInOut(range(st.knot, 0.08, 0.29))), dEx, ex);
     camera.position.set(0, Math.sin(elev) * dist, Math.cos(elev) * dist);
     camera.lookAt(0, -0.06 * ex, 0);
 
@@ -460,7 +475,8 @@ async function createHero() {
     u.uCol.value = topY + H / 2;
     u.uShape.value = st.shape;
     u.uLight.value = st.light;
-    u.uGrow.value = easeOut(range(introV, 0.15, 1));
+    u.uGrow.value = st.grow;
+    strands.mesh.visible = st.light > 0.001;
     camera.updateMatrixWorld(true);
     camera.matrixWorld.extractBasis(u.uRight.value, u.uUp.value, u.uFwd.value);
 
@@ -512,7 +528,7 @@ async function createHero() {
 
   /* Whole-state projected bounds (for sizing SAI / KUMAR). */
   function measure() {
-    pose({ p: 0, shape: 0, light: 1, flow: 0, right: 0, up: 0 }, 1);
+    pose({ p: 0, knot: 0, opening: true, grow: 0, shape: 0, light: 0, flow: 0, right: 0, up: 0 }, 1);
     let l = Infinity, r = -Infinity, t = Infinity, b = -Infinity;
     for (const s of slabs) {
       for (const [x, z] of corners) {
@@ -523,6 +539,11 @@ async function createHero() {
       }
     }
     pose(current, intro);
+    if (!SITE.reduced) {
+      const radius = Math.min(ch * (narrow ? .2 : .295), cw * (narrow ? .46 : .215));
+      // clear both the knot and the stack it becomes
+      return { l: Math.min(l, cw/2-radius), r: Math.max(r, cw/2+radius), t: Math.min(t, ch/2-radius), b: Math.max(b, ch/2+radius) };
+    }
     return { l, r, t, b };
   }
 
@@ -553,7 +574,7 @@ async function createHero() {
 
   /* The strands keep flowing while the hero is on screen, so it draws every tick there. */
   const live = !SITE.reduced;
-  const tick = () => { if (visible) draw(); };
+  const tick = () => { if (visible && (dirty || !SITE.motionPaused)) draw(); };
   watchVisibility(canvas, v => {
     visible = v;
     if (v && dirty) SITE.hero.invalidate();
@@ -663,6 +684,7 @@ async function createHero() {
       current = st;
       if (!visible) { dirty = true; return null; }
       if (!live || !firstFrame) return draw();
+      dirty = true;
       pose(current, intro);
       return anchors();
     },

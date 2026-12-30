@@ -1,6 +1,24 @@
 /* ==========================================================================
    Tokens
    ========================================================================== */
+/* Kinetic opening and featured build */
+body .hero-bg{background:radial-gradient(ellipse 34% 47% at 50% 48%,#123b42a6,transparent),radial-gradient(ellipse 50% 64% at 50% 48%,#101d35,transparent),#07090d}
+#motion{position:absolute;bottom:clamp(16px,3vh,34px);left:50%;transform:translateX(-50%);padding:12px 16px;border:1px solid #ffffff35;border-radius:99px;color:#c3ced8;background:#0a121caa;font:500 .69rem var(--font-mono);letter-spacing:.04em}
+#motion:hover,#motion:focus-visible{border-color:#72ffda;color:#72ffda}
+body .hero-kicker .dot,body .hero-cue-bar span{background:#72ffda}
+section.feature{display:grid;grid-template-columns:.82fr 1.18fr;align-items:center;gap:clamp(32px,6vw,96px);padding-block:clamp(64px,9vw,150px);border-top:1px solid var(--line-strong);scroll-margin-top:68px}
+.feature-label{font:500 .74rem var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:#72ffda}
+.feature h2{font-size:clamp(3rem,6.4vw,7.5rem);margin:22px 0}
+.feature h2 em{font-family:var(--font-serif);font-weight:400}
+.feature p:not(.feature-label){color:#c0c8d2;line-height:1.65;max-width:52ch;margin-bottom:1rem}
+.feature-links{display:flex;flex-wrap:wrap;gap:12px;margin-top:2rem}
+.feature-screen{display:block;padding:clamp(12px,2vw,30px);background:linear-gradient(140deg,#24464c,#101723 70%);border:1px solid #ffffff24;border-radius:20px}
+.feature-screen img{display:block;width:100%;height:auto;border-radius:9px;box-shadow:0 15px 32px #0006}
+@media(max-width:900px){section.feature{grid-template-columns:1fr}}
+@media(max-width:1020px){#motion{top:76px;bottom:auto;left:auto;right:14px;transform:none;font-size:.6rem;padding:9px}body .hero-kicker{letter-spacing:.04em}}
+@media(max-width:760px){#motion{top:12px;right:8px;padding:9px 6px}body .hero-kicker{font-size:.56rem}}
+@media(max-width:375px){#motion{top:65px;right:6px}}
+
 :root{
   --bg:#08090A;
   --bg-2:#0D1117;
